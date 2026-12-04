@@ -30,7 +30,7 @@ struct ContentView: View {
                 let fade = active ? smooth((t-scanEnd)/transition) : 0
                 ZStack {
                     Color.black.ignoresSafeArea()
-                    camera(active: active, elapsed: t, fade: fade, safeTop: geo.safeAreaInsets.top)
+                    camera(active: active, elapsed: t, fade: fade, safeTop: geo.safeAreaInsets.top, safeBottom: geo.safeAreaInsets.bottom)
                         .ignoresSafeArea(edges: .top)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -67,15 +67,17 @@ struct ContentView: View {
     }
     private func reset() { task?.cancel(); started = nil; finished = false }
 
-    private func camera(active: Bool, elapsed: Double, fade: Double, safeTop: CGFloat) -> some View {
+    private func camera(active: Bool, elapsed: Double, fade: Double, safeTop: CGFloat, safeBottom: CGFloat) -> some View {
         GeometryReader { g in
             ZStack(alignment: .top) {
                 Color.black.ignoresSafeArea()
                 let scanProgress = unit((elapsed-controlsFadeTime)/scanTime)
                 ScanPhoto(progress: scanProgress,
                           scanning: active && elapsed >= controlsFadeTime && elapsed < scanEnd,
-                          reduceMotion: reduceMotion, effect: effect)
-                    .frame(width: g.size.width, height: g.size.height * 0.86)
+                          reduceMotion: reduceMotion, effect: effect, fillsViewport: true)
+                    // Figma: 375 x 812 screen, camera spans y = 0...722.
+                    // This reader extends under the status bar but excludes the bottom safe area.
+                    .frame(width: g.size.width, height: (g.size.height + safeBottom) * (722.0 / 812.0))
                     .clipped()
                     .overlay { Color.black.opacity(0.06) }
 

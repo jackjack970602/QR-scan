@@ -6,27 +6,34 @@ struct ScanPhoto: View {
     let scanning: Bool
     let reduceMotion: Bool
     var effect = ScanEffectParameters()
+    var fillsViewport = false
     private static let photo = UIImage(named: "ReceiptPhoto")
 
     var body: some View {
         GeometryReader { geo in
-            ZStack {
+            let sourceSize = Self.photo?.size ?? geo.size
+            let fit = min(geo.size.width / max(sourceSize.width, 1),
+                          geo.size.height / max(sourceSize.height, 1))
+            let imageSize = fillsViewport ? geo.size : CGSize(width: sourceSize.width * fit, height: sourceSize.height * fit)
+            Group {
                 if scanning, !reduceMotion, effect.distortion > 0,
                    let source = Self.photo?.cgImage,
-                   let frame = scanLensFrame(source: source, size: geo.size, progress: progress, distortion: effect.distortion, width: effect.width) {
+                   let frame = scanLensFrame(source: source, size: imageSize, progress: progress, distortion: effect.distortion, width: effect.width) {
                     Image(decorative: frame, scale: 1)
-                        .resizable().scaledToFill()
+                        .resizable().aspectRatio(contentMode: fillsViewport ? .fill : .fit)
                 } else {
-                    Image("ReceiptPhoto").resizable().scaledToFill()
+                    Image("ReceiptPhoto").resizable().aspectRatio(contentMode: fillsViewport ? .fill : .fit)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: imageSize.width, height: imageSize.height)
             .clipped()
             .overlay {
                 if scanning && !reduceMotion {
                     ProximityScanGlow(progress: progress, effect: effect)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .background(.black)
         }
     }
 }
