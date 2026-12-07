@@ -9,6 +9,7 @@ struct ScanAdminView: View {
     @Binding var hue: Double
     @Binding var brightness: Double
     @Binding var width: Double
+    @Binding var librariesWaveEnabled: Bool
 
     @State private var exportDocument: ScanPresetDocument?
     @State private var exporting = false
@@ -27,6 +28,13 @@ struct ScanAdminView: View {
                 ScanEffectPreview(effect: effect, duration: duration)
                     .padding(.vertical, 12)
                 Form {
+                    Section {
+                        Toggle("Distortion Waves", isOn: $librariesWaveEnabled)
+                    } header: {
+                        Text("Эксперимент Libraries.dev")
+                    } footer: {
+                        Text("Включено: кнопка съёмки запускает цветной переход в карточки. Выключено: прежний сканер. Параметры ниже и превью относятся к прежнему сканеру; эксперимент использует стандартный стиль vertical / colorful библиотеки.")
+                    }
                     Section {
                         Button {
                             do {

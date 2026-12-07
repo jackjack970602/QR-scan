@@ -16,34 +16,44 @@ struct ContentView: View {
     @AppStorage("scan.hue") private var waveHue = 0.62
     @AppStorage("scan.brightness") private var waveBrightness = 1.0
     @AppStorage("scan.width") private var waveWidth = 1.0
+    @AppStorage("scan.librariesWaveExperiment") private var librariesWaveEnabled = true
+    @State private var librariesRevealed = false
+    @State private var shutterFrame = CGRect.zero
+    @State private var shutterTouch: CGPoint?
     @State private var resolveTime = 0.55
     @State private var task: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(paused: started == nil || finished)) { clock in
-                let elapsed = started.map { max(0, clock.date.timeIntervalSince($0)) } ?? 0
-                let transition = reduceMotion ? 0.15 : 0.34
-                let end = scanEnd + transition
-                let t = finished ? end : elapsed
-                let active = started != nil
-                let fade = active ? smooth((t-scanEnd)/transition) : 0
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    camera(active: active, elapsed: t, fade: fade, safeTop: geo.safeAreaInsets.top, safeBottom: geo.safeAreaInsets.bottom)
-                        .ignoresSafeArea(edges: .top)
+            if librariesWaveEnabled {
+                librariesStage(geo)
+                    .preferredColorScheme(librariesRevealed ? .light : .dark)
+            } else {
+                TimelineView(.animation(paused: started == nil || finished)) { clock in
+                    let elapsed = started.map { max(0, clock.date.timeIntervalSince($0)) } ?? 0
+                    let transition = reduceMotion ? 0.15 : 0.34
+                    let end = scanEnd + transition
+                    let t = finished ? end : elapsed
+                    let active = started != nil
+                    let fade = active ? smooth((t-scanEnd)/transition) : 0
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        camera(active: active, elapsed: t, fade: fade, safeTop: geo.safeAreaInsets.top, safeBottom: geo.safeAreaInsets.bottom)
+                            .ignoresSafeArea(edges: .top)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .preferredColorScheme(.dark)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .preferredColorScheme(.dark)
             }
         }
         .sheet(isPresented: $settings) {
             ScanAdminView(duration: $scanTime, intensity: $waveIntensity,
                           distortion: $distortion, hue: $waveHue,
-                          brightness: $waveBrightness, width: $waveWidth)
+                          brightness: $waveBrightness, width: $waveWidth, librariesWaveEnabled: $librariesWaveEnabled)
         }
         .alert("Демо-прототип", isPresented: $showDemoNotice) { Button("Повторить", action: reset); Button("Закрыть", role: .cancel) {} } message: { Text("Это лаборатория анимации. Создание QR и выход в основное приложение пока не подключены.") }
         .onDisappear { task?.cancel() }
+        .onChange(of: librariesWaveEnabled) { _, _ in reset() }
     }
 
     private var effect: ScanEffectParameters {
@@ -54,7 +64,29 @@ struct ContentView: View {
     private let controlsFadeTime = 0.22
     private var scanEnd: Double { controlsFadeTime + scanTime }
 
+    private func librariesStage(_ geo: GeometryProxy) -> some View {
+        let insets = geo.safeAreaInsets
+        let fullSize = CGSize(width: geo.size.width, height: geo.size.height+insets.top+insets.bottom)
+        return DistortionWave(isRevealed: librariesRevealed, source: shutterFrame, focus: shutterTouch, style: .vertical) {
+            ZStack(alignment: .top) {
+                Color.black
+                camera(active: false, elapsed: 0, fade: 0, safeTop: insets.top, safeBottom: insets.bottom)
+                    .frame(width: fullSize.width, height: fullSize.height-insets.bottom)
+            }.frame(width: fullSize.width, height: fullSize.height)
+        } revealed: {
+            LibrariesWaveReceipt(safeTop: insets.top, safeBottom: insets.bottom,
+                                 goBack: { librariesRevealed = false }, openSettings: { settings = true })
+        }
+        .frame(width: fullSize.width, height: fullSize.height)
+        .coordinateSpace(name: "libraries.wave")
+        .offset(y: -insets.top)
+    }
+
     private func start() {
+        if librariesWaveEnabled {
+            librariesRevealed = true
+            return
+        }
         guard started == nil else { return }
         finished = false
         started = Date()
@@ -65,7 +97,7 @@ struct ContentView: View {
             finished = true
         }
     }
-    private func reset() { task?.cancel(); started = nil; finished = false }
+    private func reset() { task?.cancel(); started = nil; finished = false; librariesRevealed = false }
 
     private func camera(active: Bool, elapsed: Double, fade: Double, safeTop: CGFloat, safeBottom: CGFloat) -> some View {
         GeometryReader { g in
@@ -98,6 +130,12 @@ struct ContentView: View {
                             Image(systemName: "paperclip").frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle())
                             Spacer()
                             Button(action: start) { Circle().fill(.white.opacity(0.85)).padding(5).overlay { Circle().strokeBorder(.white, lineWidth: 3) }.frame(width: 58, height: 58) }.accessibilityLabel("Сфотографировать чек")
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("libraries.wave")) } action: { frame in
+                                    if librariesWaveEnabled { shutterFrame = frame }
+                                }
+                                .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named("libraries.wave")).onEnded { tap in
+                                    if librariesWaveEnabled { shutterTouch = tap.location }
+                                })
                             Spacer()
                             Image(systemName: "bolt.fill").frame(width: 44, height: 44).background(.black.opacity(0.4), in: Circle())
                         }.padding(.horizontal, 24).padding(.vertical, 16)
