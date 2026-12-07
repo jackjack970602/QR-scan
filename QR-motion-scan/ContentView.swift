@@ -19,16 +19,34 @@ struct ContentView: View {
     @AppStorage("scan.librariesWaveExperiment") private var librariesWaveEnabled = true
     @AppStorage("scan.librariesWaveParameters") private var librariesWaveData = Data()
     @State private var librariesRevealed = false
+    @State private var librariesWaveID = UUID()
     @State private var shutterFrame = CGRect.zero
     @State private var shutterTouch: CGPoint?
     @State private var resolveTime = 0.55
     @State private var task: Task<Void, Never>?
 
+    private let variant: DemoVariant
+    private let onExitDemo: () -> Void
+
+    init(variant: DemoVariant = .original, onExitDemo: @escaping () -> Void = {}) {
+        self.variant = variant
+        self.onExitDemo = onExitDemo
+        DemoVariantStorage.prepareCopy()
+        _scanTime = AppStorage(wrappedValue: 1.2, variant.storageKey("scan.duration"))
+        _waveIntensity = AppStorage(wrappedValue: 1.0, variant.storageKey("scan.waveIntensity"))
+        _distortion = AppStorage(wrappedValue: 0.35, variant.storageKey("scan.distortion"))
+        _waveHue = AppStorage(wrappedValue: 0.62, variant.storageKey("scan.hue"))
+        _waveBrightness = AppStorage(wrappedValue: 1.0, variant.storageKey("scan.brightness"))
+        _waveWidth = AppStorage(wrappedValue: 1.0, variant.storageKey("scan.width"))
+        _librariesWaveEnabled = AppStorage(wrappedValue: true, variant.storageKey("scan.librariesWaveExperiment"))
+        _librariesWaveData = AppStorage(wrappedValue: Data(), variant.storageKey("scan.librariesWaveParameters"))
+    }
+
     var body: some View {
         GeometryReader { geo in
             if librariesWaveEnabled {
                 librariesStage(geo)
-                    .preferredColorScheme(librariesRevealed ? .light : .dark)
+                    .preferredColorScheme(variant == .cameraToReceipt ? .dark : (librariesRevealed ? .light : .dark))
             } else {
                 TimelineView(.animation(paused: started == nil || finished)) { clock in
                     let elapsed = started.map { max(0, clock.date.timeIntervalSince($0)) } ?? 0
@@ -49,11 +67,11 @@ struct ContentView: View {
         }
         .sheet(isPresented: $settings) {
             if librariesWaveEnabled {
-                LibrariesWaveAdminView(parameters: librariesWaveBinding, isEnabled: $librariesWaveEnabled)
+                LibrariesWaveAdminView(parameters: librariesWaveBinding, isEnabled: $librariesWaveEnabled, variant: variant)
             } else {
                 ScanAdminView(duration: $scanTime, intensity: $waveIntensity,
                               distortion: $distortion, hue: $waveHue,
-                              brightness: $waveBrightness, width: $waveWidth, librariesWaveEnabled: $librariesWaveEnabled)
+                              brightness: $waveBrightness, width: $waveWidth, librariesWaveEnabled: $librariesWaveEnabled, variant: variant)
             }
         }
         .alert("Демо-прототип", isPresented: $showDemoNotice) { Button("Повторить", action: reset); Button("Закрыть", role: .cancel) {} } message: { Text("Это лаборатория анимации. Создание QR и выход в основное приложение пока не подключены.") }
@@ -91,9 +109,15 @@ struct ContentView: View {
                     .frame(width: fullSize.width, height: fullSize.height-insets.bottom)
             }.frame(width: fullSize.width, height: fullSize.height)
         } revealed: {
-            LibrariesWaveReceipt(safeTop: insets.top, safeBottom: insets.bottom,
-                                 goBack: { librariesRevealed = false }, openSettings: { settings = true })
+            if variant == .original {
+                LibrariesWaveReceipt(safeTop: insets.top, safeBottom: insets.bottom,
+                                     goBack: returnToCamera, openSettings: { settings = true })
+            } else {
+                CameraToReceiptDestination(safeTop: insets.top, safeBottom: insets.bottom,
+                                           goBack: returnToCamera, openSettings: { settings = true })
+            }
         }
+        .id(librariesWaveID)
         .frame(width: fullSize.width, height: fullSize.height)
         .coordinateSpace(name: "libraries.wave")
         .offset(y: -insets.top)
@@ -114,7 +138,17 @@ struct ContentView: View {
             finished = true
         }
     }
-    private func reset() { task?.cancel(); started = nil; finished = false; librariesRevealed = false }
+    private func returnToCamera() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            librariesRevealed = false
+            // Mount a fresh wave at rest instead of animating the old one backwards.
+            librariesWaveID = UUID()
+        }
+    }
+
+    private func reset() { task?.cancel(); started = nil; finished = false; returnToCamera() }
 
     private func camera(active: Bool, elapsed: Double, fade: Double, safeTop: CGFloat, safeBottom: CGFloat) -> some View {
         GeometryReader { g in
@@ -134,7 +168,7 @@ struct ContentView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             Text("Умная камера").font(.system(size: 20, weight: .semibold))
-                            HStack { Button { settings = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Настройки анимации"); Spacer(); Button { showDemoNotice = true } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }.accessibilityLabel("Закрыть демо") }
+                            HStack { Button { settings = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Настройки анимации"); Spacer(); Button(action: onExitDemo) { Image(systemName: "xmark").frame(width: 44, height: 44) }.accessibilityLabel("К списку демо") }
                         }.padding(.horizontal, 12).padding(.top, safeTop + 8)
                         Spacer()
                         ScanCorners().stroke(.white.opacity(0.65), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
@@ -171,6 +205,10 @@ struct ContentView: View {
                         }
                         .accessibilityLabel("Настройки сканера")
                         Spacer()
+                        Button(action: onExitDemo) {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                                .background(.black.opacity(0.5), in: Circle())
+                        }.accessibilityLabel("К списку демо")
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.top, safeTop + 8)

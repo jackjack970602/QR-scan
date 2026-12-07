@@ -10,6 +10,7 @@ struct LibrariesWaveAdminView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var parameters: LibrariesWaveParameters
     @Binding var isEnabled: Bool
+    var variant: DemoVariant = .original
     @State private var document: ScanPresetDocument?
     @State private var exporting = false
     @State private var importing = false
@@ -19,7 +20,7 @@ struct LibrariesWaveAdminView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                LibrariesWavePreview(parameters: parameters).padding(.vertical, 10)
+                LibrariesWavePreview(parameters: parameters, variant: variant).padding(.vertical, 10)
                 Form {
                     Section {
                         Toggle("Distortion Waves", isOn: $isEnabled)
@@ -149,7 +150,7 @@ struct LibrariesWaveAdminView: View {
     private var filename: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "Distortion-Waves-" + formatter.string(from: Date())
+        return "Distortion-Waves-" + variant.fileLabel + "-" + formatter.string(from: Date())
     }
     private func report(_ error: Error) {
         let cocoa = error as NSError

@@ -3,6 +3,7 @@ import SwiftUI
 struct LibrariesWavePreview: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let parameters: LibrariesWaveParameters
+    var variant: DemoVariant = .original
     @State private var manual = true
     @State private var scrub = 0.36
     @State private var revealed = false
@@ -29,8 +30,13 @@ struct LibrariesWavePreview: View {
                 .frame(width: 393, height: 852)
                 .allowsHitTesting(false)
             } revealed: {
-                LibrariesWaveReceipt(safeTop: 44, safeBottom: 34, goBack: {}, openSettings: {})
-                    .allowsHitTesting(false)
+                if variant == .original {
+                    LibrariesWaveReceipt(safeTop: 44, safeBottom: 34, goBack: {}, openSettings: {})
+                        .allowsHitTesting(false)
+                } else {
+                    CameraToReceiptDestination(safeTop: 44, safeBottom: 34, goBack: {}, openSettings: {})
+                        .allowsHitTesting(false)
+                }
             }
             .frame(width: 393, height: 852)
             .overlay(alignment: .bottom) {

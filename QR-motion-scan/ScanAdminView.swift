@@ -10,6 +10,7 @@ struct ScanAdminView: View {
     @Binding var brightness: Double
     @Binding var width: Double
     @Binding var librariesWaveEnabled: Bool
+    var variant: DemoVariant = .original
 
     @State private var exportDocument: ScanPresetDocument?
     @State private var exporting = false
@@ -163,7 +164,7 @@ struct ScanAdminView: View {
     private var presetFilename: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "Scan-effect-" + formatter.string(from: Date())
+        return "Scan-effect-" + variant.fileLabel + "-" + formatter.string(from: Date())
     }
 
     private func reportFileError(_ error: Error) {
