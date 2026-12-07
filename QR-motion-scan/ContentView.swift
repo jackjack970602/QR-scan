@@ -17,6 +17,7 @@ struct ContentView: View {
     @AppStorage("scan.brightness") private var waveBrightness = 1.0
     @AppStorage("scan.width") private var waveWidth = 1.0
     @AppStorage("scan.librariesWaveExperiment") private var librariesWaveEnabled = true
+    @AppStorage("scan.librariesWaveParameters") private var librariesWaveData = Data()
     @State private var librariesRevealed = false
     @State private var shutterFrame = CGRect.zero
     @State private var shutterTouch: CGPoint?
@@ -47,9 +48,13 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $settings) {
-            ScanAdminView(duration: $scanTime, intensity: $waveIntensity,
-                          distortion: $distortion, hue: $waveHue,
-                          brightness: $waveBrightness, width: $waveWidth, librariesWaveEnabled: $librariesWaveEnabled)
+            if librariesWaveEnabled {
+                LibrariesWaveAdminView(parameters: librariesWaveBinding, isEnabled: $librariesWaveEnabled)
+            } else {
+                ScanAdminView(duration: $scanTime, intensity: $waveIntensity,
+                              distortion: $distortion, hue: $waveHue,
+                              brightness: $waveBrightness, width: $waveWidth, librariesWaveEnabled: $librariesWaveEnabled)
+            }
         }
         .alert("Демо-прототип", isPresented: $showDemoNotice) { Button("Повторить", action: reset); Button("Закрыть", role: .cancel) {} } message: { Text("Это лаборатория анимации. Создание QR и выход в основное приложение пока не подключены.") }
         .onDisappear { task?.cancel() }
@@ -61,13 +66,25 @@ struct ContentView: View {
                              hue: waveHue, brightness: waveBrightness, width: waveWidth)
     }
 
+    private var librariesWaveParameters: LibrariesWaveParameters {
+        (try? LibrariesWavePreset.decode(librariesWaveData).parameters) ?? LibrariesWaveParameters()
+    }
+
+    private var librariesWaveBinding: Binding<LibrariesWaveParameters> {
+        Binding(get: { librariesWaveParameters }, set: { parameters in
+            if let data = try? LibrariesWavePreset(parameters: parameters).encoded() {
+                librariesWaveData = data
+            }
+        })
+    }
+
     private let controlsFadeTime = 0.22
     private var scanEnd: Double { controlsFadeTime + scanTime }
 
     private func librariesStage(_ geo: GeometryProxy) -> some View {
         let insets = geo.safeAreaInsets
         let fullSize = CGSize(width: geo.size.width, height: geo.size.height+insets.top+insets.bottom)
-        return DistortionWave(isRevealed: librariesRevealed, source: shutterFrame, focus: shutterTouch, style: .vertical) {
+        return DistortionWave(isRevealed: librariesRevealed, source: shutterFrame, focus: shutterTouch, style: librariesWaveParameters.style) {
             ZStack(alignment: .top) {
                 Color.black
                 camera(active: false, elapsed: 0, fade: 0, safeTop: insets.top, safeBottom: insets.bottom)
